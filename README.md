@@ -1,19 +1,32 @@
 # tagteam
 
-tagteam runs coding agents in tmux. When the active agent hits a usage limit, tagteam gives the task to the next agent in a ladder. The next agent continues in the same git worktree, with a handoff file that tells it what the previous agent did.
+tagteam is a coding agent CLI, like `claude` or `codex`, with one difference: when the active agent hits a usage limit, tagteam gives the task to the next agent in a ladder. The conversation continues in the same window. The next agent works in the same git worktree, with a handoff file that tells it what the previous agent did.
 
 In tag-team wrestling, a tired partner tags in a fresh one. tagteam does the same for Claude Code, Codex CLI and Antigravity CLI, each with its own 5-hour and weekly limits.
 
-> **Status: early development.** tagteam does not run tasks yet. The current work is the thin slice in the [build plan](docs/plans/2026-11-28-2300_tagteam-thin-slice.md): one task moves from Claude Code to Codex at a real limit signal.
+> **Status: early development.** tagteam does not run tasks yet. The current work is in the [chat UI plan](docs/plans/2026-11-28-2344_tagteam-chat-ui.md).
 
 ## How it works (planned)
 
+```text
+$ tagteam "Add OAuth login"
+┌ tagteam · oauth · rung 1/3 claude-work:opus ──────┐
+│ you: Add OAuth login                              │
+│ claude: I read the auth module first ...          │
+│ ── Fable limit · resets 8am · handoff to codex ── │
+│ codex: I continue from the handoff file ...       │
+├───────────────────────────────────────────────────┤
+│ ❯ type a message                                  │
+└───────────────────────────────────────────────────┘
+```
+
 1. You write a ladder of rungs, for example `claude-work:opus`, then `codex:default`.
-2. `tagteam new "Add OAuth login" --name oauth` makes a worktree and a branch, and starts the first rung in a tmux session.
-3. tagteam reads the agent hooks, transcripts and rollout files. It does not read the screen to decide on a limit.
-4. At a limit, tagteam stops the run, makes a checkpoint commit, writes a handoff file and starts the next rung.
+2. `tagteam "Add OAuth login"` makes a worktree and a branch, and starts the first rung in headless mode behind the tagteam chat UI.
+3. tagteam reads the structured events of each agent protocol (Claude Code stream-json, Codex app-server, agy ACP).
+4. At a limit, tagteam stops the agent, makes a checkpoint commit, writes a handoff file and starts the next rung. You stay in the same chat.
 5. When all rungs are blocked, tagteam waits until the earliest reset, then continues.
-6. You review the task branch and merge it yourself.
+6. `tagteam -p "<prompt>"` runs a task with no UI and prints the result.
+7. You review the task branch and merge it yourself.
 
 ## Rules that tagteam keeps
 
