@@ -22,7 +22,9 @@ static const char USAGE[] =
     "  -n, --name <task>         the task name (default: from the prompt)\n"
     "  -l, --ladder <name>       the ladder (default: task.ladder)\n"
     "  --class W|C               the data class of the task (default: task.data_class)\n"
-    "  --approve none|edits|all  tool calls to allow in -p mode (default: edits)\n"
+    "  --approve none|edits|all  tool calls to allow in -p mode (default: edits):\n"
+    "                            edits = file edits inside the task worktree only;\n"
+    "                            all = every call, also shell commands (use with care)\n"
     "  --config <file>           the config file (default: ~/.config/tagteam/config.toml)\n"
     "\n"
     "exit codes: 0 done, 1 error, 2 usage, 3 usage limit, 4 login error\n";

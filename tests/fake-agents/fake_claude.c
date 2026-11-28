@@ -95,6 +95,9 @@ static void turn_tool(void) {
     if (getcwd(cwd, sizeof cwd) == NULL)
         return;
     snprintf(path, sizeof path, "%s/out.txt", cwd);
+    const char *path_override = getenv("FAKE_CLAUDE_PATH");
+    if (path_override != NULL)
+        snprintf(path, sizeof path, "%s", path_override);
     const char *tool = getenv("FAKE_CLAUDE_TOOL");
     if (tool == NULL)
         tool = "Write";

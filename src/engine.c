@@ -10,6 +10,7 @@
 #include "tagteam/claude.h"
 #include "tagteam/git.h"
 #include "tagteam/lines.h"
+#include "tagteam/pathcheck.h"
 #include "tagteam/spawn.h"
 
 #include "cJSON.h"
@@ -186,22 +187,43 @@ static void print_cut(FILE *f, const char *text, size_t max) {
     fputs("...", f);
 }
 
+/* True if the file of an edit tool call is inside the task worktree. */
+static bool edit_in_worktree(const session *s, const char *detail) {
+    cJSON *input = detail != NULL ? cJSON_Parse(detail) : NULL;
+    const char *path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(input, "file_path"));
+    if (path == NULL)
+        path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(input, "notebook_path"));
+    bool ok = path != NULL && tt_path_inside(path, s->t->worktree);
+    cJSON_Delete(input);
+    return ok;
+}
+
 static void approve(session *s, const tt_event *e) {
-    bool allow = s->o->approve == TT_APPROVE_ALL ||
-                 (s->o->approve == TT_APPROVE_EDITS && is_edit_tool(e->tool));
+    bool allow = false;
+    const char *why = "";
+    if (s->o->approve == TT_APPROVE_ALL) {
+        allow = true;
+    } else if (s->o->approve == TT_APPROVE_EDITS && is_edit_tool(e->tool)) {
+        allow = edit_in_worktree(s, e->detail);
+        if (!allow)
+            why = " (outside the task worktree)";
+    }
     tt_str line;
     tt_str_init(&line);
     int rc = allow ? tt_claude_encode_allow(&line, e->id != NULL ? e->id : "",
                                             e->detail != NULL ? e->detail : "{}")
                    : tt_claude_encode_deny(&line, e->id != NULL ? e->id : "",
-                                           "tagteam -p does not allow this tool call. "
-                                           "Use --approve to change the policy.");
+                                           why[0] != '\0'
+                                               ? "tagteam allows file edits only inside the "
+                                                 "task worktree."
+                                               : "tagteam -p does not allow this tool call. "
+                                                 "Use --approve to change the policy.");
     if (rc == TT_OK)
         send_line(s, &line);
     tt_str_free(&line);
     end_stream_line(s);
-    fprintf(s->o->err, "[approval] %s: %s\n", e->tool != NULL ? e->tool : "?",
-            allow ? "allowed" : "denied");
+    fprintf(s->o->err, "[approval] %s: %s%s\n", e->tool != NULL ? e->tool : "?",
+            allow ? "allowed" : "denied", why);
 }
 
 static void print_reset(FILE *f, int64_t at) {
@@ -462,6 +484,10 @@ int tt_run_print(const tt_run_opts *o) {
         TT_OK)
         goto out;
     tt_convo_append(&task, "user", NULL, o->prompt);
+    if (o->approve == TT_APPROVE_ALL)
+        fputs("tagteam: warning: --approve all allows every tool call, also shell commands, "
+              "with your user rights\n",
+              o->err);
 
     /* A write to an agent that has ended must not stop tagteam. */
     struct sigaction ign, old;

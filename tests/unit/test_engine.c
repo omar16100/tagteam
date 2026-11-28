@@ -149,6 +149,28 @@ static void shell_command_needs_approve_all(void) {
     unsetenv("FAKE_CLAUDE_TOOL");
 }
 
+static void edit_outside_the_worktree_is_denied(void) {
+    char outside[1024], target[1100];
+    T_EQ_INT(th_tmpdir(outside, sizeof outside), 0);
+    snprintf(target, sizeof target, "%s/stolen.txt", outside);
+    setenv("FAKE_CLAUDE_PATH", target, 1);
+    run r = go("tool", "Write a file", TT_APPROVE_EDITS, -1, "C", true);
+    T_EQ_INT(r.code, TT_EXIT_OK);
+    T_CONTAINS(r.out, "Denied");
+    T_CONTAINS(r.err, "[approval] Write: denied (outside the task worktree)");
+    struct stat st;
+    T_CHECK(stat(target, &st) != 0);
+    done(&r);
+    unsetenv("FAKE_CLAUDE_PATH");
+}
+
+static void approve_all_prints_a_warning(void) {
+    run r = go("ok", "Say hello", TT_APPROVE_ALL, -1, "C", true);
+    T_EQ_INT(r.code, TT_EXIT_OK);
+    T_CONTAINS(r.err, "warning: --approve all allows every tool call");
+    done(&r);
+}
+
 static void limit_stops_with_exit_3(void) {
     run r = go("limit", "Do work", TT_APPROVE_EDITS, -1, "C", true);
     T_EQ_INT(r.code, TT_EXIT_LIMIT);
@@ -203,6 +225,8 @@ void suite_engine(void) {
     T_RUN(edit_is_allowed_with_approve_edits);
     T_RUN(edit_is_denied_with_approve_none);
     T_RUN(shell_command_needs_approve_all);
+    T_RUN(edit_outside_the_worktree_is_denied);
+    T_RUN(approve_all_prints_a_warning);
     T_RUN(limit_stops_with_exit_3);
     T_RUN(login_error_stops_with_exit_4);
     T_RUN(agent_crash_is_an_error);

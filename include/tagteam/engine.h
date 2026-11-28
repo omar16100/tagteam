@@ -20,8 +20,9 @@
 /* Which tool calls tagteam allows without a person. */
 typedef enum tt_approve {
     TT_APPROVE_NONE,  /* deny each request */
-    TT_APPROVE_EDITS, /* allow file edits (Write, Edit, MultiEdit, NotebookEdit) */
-    TT_APPROVE_ALL    /* allow each request */
+    TT_APPROVE_EDITS, /* allow file edits (Write, Edit, MultiEdit, NotebookEdit)
+                         inside the task worktree only, not in .git */
+    TT_APPROVE_ALL    /* allow each request, also shell commands */
 } tt_approve;
 
 typedef struct tt_run_opts {
