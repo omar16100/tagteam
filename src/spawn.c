@@ -222,6 +222,11 @@ static void drain(int *fd, tt_str *output, size_t max_output) {
 
 int tt_run_capture(const tt_spawn_opts *opts, int timeout_ms, size_t max_output,
                    tt_str *output, int *exit_code) {
+    return tt_run_split(opts, timeout_ms, max_output, output, output, exit_code);
+}
+
+int tt_run_split(const tt_spawn_opts *opts, int timeout_ms, size_t max_output,
+                 tt_str *out, tt_str *err, int *exit_code) {
     tt_spawn_opts o = *opts;
     o.pipe_stdin = false;
     tt_proc p;
@@ -240,9 +245,9 @@ int tt_run_capture(const tt_spawn_opts *opts, int timeout_ms, size_t max_output,
         if (n < 0 && errno != EINTR)
             break;
         if (p.out_fd >= 0)
-            drain(&p.out_fd, output, max_output);
+            drain(&p.out_fd, out, max_output);
         if (p.err_fd >= 0)
-            drain(&p.err_fd, output, max_output);
+            drain(&p.err_fd, err, max_output);
     }
     long left = deadline - now_ms();
     rc = tt_proc_wait(&p, left > 0 ? (int)left : 0, exit_code);

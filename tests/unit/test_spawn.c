@@ -37,6 +37,21 @@ static void capture_output_and_exit_code(void) {
     tt_str_free(&out);
 }
 
+static void split_keeps_stdout_and_stderr_apart(void) {
+    const char *argv[] = {"/bin/sh", "-c", "echo out; echo err >&2; echo out2", NULL};
+    tt_spawn_opts o = {argv, NULL, NULL, false};
+    tt_str out, err;
+    int code = -1;
+    tt_str_init(&out);
+    tt_str_init(&err);
+    T_EQ_INT(tt_run_split(&o, 5000, 4096, &out, &err, &code), TT_OK);
+    T_EQ_INT(code, 0);
+    T_EQ_STR(tt_str_cstr(&out), "out\nout2\n");
+    T_EQ_STR(tt_str_cstr(&err), "err\n");
+    tt_str_free(&out);
+    tt_str_free(&err);
+}
+
 static void path_lookup_works(void) {
     const char *argv[] = {"echo", "via-path", NULL};
     tt_spawn_opts o = {argv, NULL, NULL, false};
@@ -166,6 +181,7 @@ static void kill_stops_the_process_group(void) {
 
 void suite_spawn(void) {
     T_RUN(capture_output_and_exit_code);
+    T_RUN(split_keeps_stdout_and_stderr_apart);
     T_RUN(path_lookup_works);
     T_RUN(missing_binary_fails);
     T_RUN(cwd_and_env_are_used);

@@ -48,4 +48,9 @@ void tt_proc_close(tt_proc *proc);
 int tt_run_capture(const tt_spawn_opts *opts, int timeout_ms, size_t max_output,
                    tt_str *output, int *exit_code);
 
+/* The same, but stdout goes to out and stderr to err (each at most
+ * max_output bytes). out and err can be the same buffer. */
+int tt_run_split(const tt_spawn_opts *opts, int timeout_ms, size_t max_output,
+                 tt_str *out, tt_str *err, int *exit_code);
+
 #endif
