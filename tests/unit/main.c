@@ -7,10 +7,12 @@ const char *t_current = "";
 
 void suite_str(void);
 void suite_arena(void);
+void suite_cli(void);
 
 int main(void) {
     suite_str();
     suite_arena();
+    suite_cli();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }
