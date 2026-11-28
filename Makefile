@@ -5,6 +5,9 @@
 #   make debug      build with -O0 -g3 in build/debug
 #   make asan       build and run the unit tests with ASan and UBSan
 #   make clean      remove build/
+#
+# GNU Make 3.81 compares file times to the second. If a script changes a
+# source file in the same second as a build, run "make clean" first.
 
 CC      ?= cc
 BUILD   ?= build/release
