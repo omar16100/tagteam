@@ -9,12 +9,16 @@ void suite_str(void);
 void suite_arena(void);
 void suite_cli(void);
 void suite_config(void);
+void suite_lines(void);
+void suite_spawn(void);
 
 int main(void) {
     suite_str();
     suite_arena();
     suite_cli();
     suite_config();
+    suite_lines();
+    suite_spawn();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }
