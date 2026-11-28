@@ -4,10 +4,12 @@
  *       Copy the lines of IN that contain each TEXT to OUT, scrubbed.
  *   ttfix record-claude [--model M] [--claude PATH] [--prompt TEXT] PREFIX
  *       Run one Claude Code stream-json turn that needs one tool call, allow
- *       the call, and write PREFIX.input.jsonl and PREFIX.output.jsonl.
+ *       only that expected call (see policy.h), deny all others, and write
+ *       PREFIX.input.jsonl and PREFIX.output.jsonl.
  *       This sends one short prompt, so it uses a small amount of quota.
  *       CLAUDE_CONFIG_DIR selects the profile.
  */
+#include "policy.h"
 #include "scrub.h"
 
 #include "tagteam/lines.h"
@@ -110,20 +112,28 @@ static int send_line(recorder *r, cJSON *msg) {
     return rc;
 }
 
-/* Answer a can_use_tool request with "allow" and the same input. */
-static int allow_tool(recorder *r, const cJSON *msg) {
+/* Answer a can_use_tool request. Only the calls that policy.c allows get
+ * "allow" (with the same input); all others get "deny". */
+static int answer_tool(recorder *r, const cJSON *msg, const char *scratch_dir) {
     const cJSON *req = cJSON_GetObjectItemCaseSensitive(msg, "request");
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(msg, "request_id");
+    const cJSON *tool = cJSON_GetObjectItemCaseSensitive(req, "tool_name");
     const cJSON *input = cJSON_GetObjectItemCaseSensitive(req, "input");
+    bool ok = ttfix_tool_allowed(cJSON_IsString(tool) ? tool->valuestring : NULL, input, scratch_dir);
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddStringToObject(resp, "type", "control_response");
     cJSON *outer = cJSON_AddObjectToObject(resp, "response");
     cJSON_AddStringToObject(outer, "subtype", "success");
     cJSON_AddStringToObject(outer, "request_id", cJSON_IsString(id) ? id->valuestring : "");
     cJSON *inner = cJSON_AddObjectToObject(outer, "response");
-    cJSON_AddStringToObject(inner, "behavior", "allow");
-    cJSON_AddItemToObject(inner, "updatedInput",
-                          input != NULL ? cJSON_Duplicate(input, 1) : cJSON_CreateObject());
+    if (ok) {
+        cJSON_AddStringToObject(inner, "behavior", "allow");
+        cJSON_AddItemToObject(inner, "updatedInput", cJSON_Duplicate(input, 1));
+    } else {
+        cJSON_AddStringToObject(inner, "behavior", "deny");
+        cJSON_AddStringToObject(inner, "message", "ttfix allows only the expected test call.");
+        fprintf(stderr, "ttfix: denied a %s call\n", cJSON_IsString(tool) ? tool->valuestring : "?");
+    }
     int rc = send_line(r, resp);
     cJSON_Delete(resp);
     return rc;
@@ -278,7 +288,7 @@ static int cmd_record_claude(int argc, char **argv) {
             const cJSON *rs = cJSON_GetObjectItemCaseSensitive(rq, "subtype");
             if (cJSON_IsString(t) && strcmp(t->valuestring, "control_request") == 0 &&
                 cJSON_IsString(rs) && strcmp(rs->valuestring, "can_use_tool") == 0)
-                allow_tool(&r, msg);
+                answer_tool(&r, msg, dir);
             if (cJSON_IsString(t) && strcmp(t->valuestring, "result") == 0)
                 done = true;
             cJSON_Delete(msg);
