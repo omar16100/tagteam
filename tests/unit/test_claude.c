@@ -256,6 +256,75 @@ static void encoders(void) {
     tt_str_free(&o);
 }
 
+static void join(const char *const *v, tt_str *out) {
+    tt_str_clear(out);
+    for (size_t i = 0; v[i] != NULL; i++)
+        tt_str_appendf(out, "%s%s", i ? " " : "", v[i]);
+}
+
+static const char *env_value(const char *const *envp, const char *name) {
+    size_t n = strlen(name);
+    for (size_t i = 0; envp[i] != NULL; i++)
+        if (strncmp(envp[i], name, n) == 0 && envp[i][n] == '=')
+            return envp[i] + n + 1;
+    return NULL;
+}
+
+static int env_count(const char *const *envp, const char *name) {
+    size_t n = strlen(name);
+    int c = 0;
+    for (size_t i = 0; envp[i] != NULL; i++)
+        if (strncmp(envp[i], name, n) == 0 && envp[i][n] == '=')
+            c++;
+    return c;
+}
+
+static void command_line_for_a_new_session(void) {
+    const char *args[] = {"--permission-mode", "acceptEdits"};
+    tt_kv env[] = {{"CLAUDE_CONFIG_DIR", "/p/.claude-work"}};
+    tt_agent_cfg a = {"claude-work", TT_ADAPTER_CLAUDE, "/bin/claude", env, 1, args, 2,
+                      "anthropic-work", "anthropic", TT_CLASS_W};
+    tt_claude_launch l = {&a, "opus", "S-1", NULL, "oauth-01"};
+    tt_arena arena = {0};
+    const char **argv = NULL, **envp = NULL;
+    setenv("CLAUDE_CONFIG_DIR", "/old", 1);
+    T_EQ_INT(tt_claude_command(&l, &arena, &argv, &envp), TT_OK);
+    tt_str s;
+    tt_str_init(&s);
+    join(argv, &s);
+    T_EQ_STR(tt_str_cstr(&s),
+             "/bin/claude --permission-mode acceptEdits -p --input-format stream-json "
+             "--output-format stream-json --verbose --include-partial-messages "
+             "--permission-prompt-tool stdio --model opus --session-id S-1 "
+             "--settings {\"autoContinueAtUsageLimit\":false}");
+    T_EQ_STR(env_value(envp, "CLAUDE_CONFIG_DIR"), "/p/.claude-work");
+    T_EQ_INT(env_count(envp, "CLAUDE_CONFIG_DIR"), 1);
+    T_EQ_STR(env_value(envp, "TAGTEAM_RUN_ID"), "oauth-01");
+    T_CHECK(env_value(envp, "PATH") != NULL);
+    unsetenv("CLAUDE_CONFIG_DIR");
+    tt_str_free(&s);
+    tt_arena_free(&arena);
+}
+
+static void command_line_for_resume_and_own_settings(void) {
+    const char *args[] = {"--settings", "/p/zai-settings.json"};
+    tt_agent_cfg a = {"claude-zai", TT_ADAPTER_CLAUDE, "claude", NULL, 0, args, 2, "zai", "zai",
+                      TT_CLASS_C};
+    tt_claude_launch l = {&a, "default", NULL, "R-9", "x-02"};
+    tt_arena arena = {0};
+    const char **argv = NULL, **envp = NULL;
+    T_EQ_INT(tt_claude_command(&l, &arena, &argv, &envp), TT_OK);
+    tt_str s;
+    tt_str_init(&s);
+    join(argv, &s);
+    T_EQ_STR(tt_str_cstr(&s),
+             "claude --settings /p/zai-settings.json -p --input-format stream-json "
+             "--output-format stream-json --verbose --include-partial-messages "
+             "--permission-prompt-tool stdio --resume R-9");
+    tt_str_free(&s);
+    tt_arena_free(&arena);
+}
+
 static void event_names(void) {
     T_EQ_STR(tt_event_name(TT_EV_LIMIT), "limit");
     T_EQ_STR(tt_event_name(TT_EV_TEXT_DELTA), "text_delta");
@@ -272,5 +341,7 @@ void suite_claude(void) {
     T_RUN(assistant_error_kinds);
     T_RUN(not_json_is_a_parse_error);
     T_RUN(encoders);
+    T_RUN(command_line_for_a_new_session);
+    T_RUN(command_line_for_resume_and_own_settings);
     T_RUN(event_names);
 }

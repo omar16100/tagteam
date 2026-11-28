@@ -354,3 +354,93 @@ int tt_claude_encode_deny(tt_str *o, const char *request_id, const char *message
     cJSON_AddStringToObject(inner, "message", message);
     return emit(o, m);
 }
+
+extern char **environ;
+
+static const char *const STREAM_FLAGS[] = {
+    "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+    "--include-partial-messages", "--permission-prompt-tool", "stdio",
+};
+
+#define TAGTEAM_SETTINGS "{\"autoContinueAtUsageLimit\":false}"
+
+static bool has_arg(const tt_agent_cfg *a, const char *flag) {
+    for (size_t i = 0; i < a->n_args; i++)
+        if (strcmp(a->args[i], flag) == 0 || (strncmp(a->args[i], flag, strlen(flag)) == 0 &&
+                                              a->args[i][strlen(flag)] == '='))
+            return true;
+    return false;
+}
+
+static const char *env_entry(tt_arena *arena, const char *key, const char *value) {
+    size_t kl = strlen(key), vl = strlen(value);
+    char *e = tt_arena_alloc(arena, kl + vl + 2);
+    if (e == NULL)
+        return NULL;
+    memcpy(e, key, kl);
+    e[kl] = '=';
+    memcpy(e + kl + 1, value, vl + 1);
+    return e;
+}
+
+/* True if the environ entry e sets one of the names in the agent env. */
+static bool overridden(const char *e, const tt_agent_cfg *a) {
+    for (size_t i = 0; i < a->n_env; i++) {
+        size_t n = strlen(a->env[i].key);
+        if (strncmp(e, a->env[i].key, n) == 0 && e[n] == '=')
+            return true;
+    }
+    return strncmp(e, "TAGTEAM_RUN_ID=", 15) == 0;
+}
+
+int tt_claude_command(const tt_claude_launch *l, tt_arena *arena, const char ***argv_out,
+                      const char ***envp_out) {
+    const tt_agent_cfg *a = l->agent;
+    size_t cap = 1 + a->n_args + sizeof STREAM_FLAGS / sizeof STREAM_FLAGS[0] + 8;
+    const char **argv = tt_arena_calloc(arena, cap, sizeof *argv);
+    if (argv == NULL)
+        return TT_ENOMEM;
+    size_t n = 0;
+    argv[n++] = a->bin;
+    for (size_t i = 0; i < a->n_args; i++)
+        argv[n++] = a->args[i];
+    for (size_t i = 0; i < sizeof STREAM_FLAGS / sizeof STREAM_FLAGS[0]; i++)
+        argv[n++] = STREAM_FLAGS[i];
+    if (l->model != NULL && strcmp(l->model, "default") != 0) {
+        argv[n++] = "--model";
+        argv[n++] = l->model;
+    }
+    if (l->resume_id != NULL) {
+        argv[n++] = "--resume";
+        argv[n++] = l->resume_id;
+    } else if (l->session_id != NULL) {
+        argv[n++] = "--session-id";
+        argv[n++] = l->session_id;
+    }
+    /* Two --settings flags conflict, so a profile with its own keeps it. */
+    if (!has_arg(a, "--settings")) {
+        argv[n++] = "--settings";
+        argv[n++] = TAGTEAM_SETTINGS;
+    }
+    argv[n] = NULL;
+
+    size_t count = 0;
+    while (environ[count] != NULL)
+        count++;
+    const char **envp = tt_arena_calloc(arena, count + a->n_env + 2, sizeof *envp);
+    if (envp == NULL)
+        return TT_ENOMEM;
+    size_t m = 0;
+    for (size_t i = 0; i < count; i++)
+        if (!overridden(environ[i], a))
+            envp[m++] = environ[i];
+    for (size_t i = 0; i < a->n_env; i++)
+        if ((envp[m] = env_entry(arena, a->env[i].key, a->env[i].value)) != NULL)
+            m++;
+    if (l->run_id != NULL && (envp[m] = env_entry(arena, "TAGTEAM_RUN_ID", l->run_id)) != NULL)
+        m++;
+    envp[m] = NULL;
+    *argv_out = argv;
+    *envp_out = envp;
+    return TT_OK;
+}
