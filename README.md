@@ -4,7 +4,35 @@ tagteam is a coding agent CLI, like `claude` or `codex`, with one difference: wh
 
 In tag-team wrestling, a tired partner tags in a fresh one. tagteam does the same for Claude Code, Codex CLI and Antigravity CLI, each with its own 5-hour and weekly limits.
 
-> **Status: early development.** tagteam does not run tasks yet. The current work is in the [chat UI plan](docs/plans/2026-11-28-2344_tagteam-chat-ui.md).
+> **Status: early development.** `tagteam -p` runs one turn of a task with Claude Code. The handoff to the next agent, the chat UI, Codex and agy come next. See the [chat UI plan](docs/plans/2026-11-28-2344_tagteam-chat-ui.md).
+
+## Try it
+
+```sh
+make
+./build/release/tagteam -p -C ~/src/app "Add a test for the date parser"
+```
+
+tagteam makes the task worktree `../app.tagteam/<task>` on the branch `tagteam/<task>`, runs Claude Code there in headless mode, and prints the reply. Tool calls go to stderr. By default, `-p` allows file edits and denies other tool calls (`--approve none|edits|all`).
+
+Without a config file, tagteam uses your normal `claude` command. To set profiles and ladders, write `~/.config/tagteam/config.toml`:
+
+```toml
+[task]
+ladder = "main"
+data_class = "C"          # W: work data, C: code only
+
+[agents.claude-personal]
+adapter = "claude"
+bin = "claude"
+env = { CLAUDE_CONFIG_DIR = "~/.claude-personal" }
+pool = "anthropic-personal"
+vendor = "anthropic"
+data_class = "C"
+
+[ladders]
+main = ["claude-personal:opus", "claude-personal:sonnet"]
+```
 
 ## How it works (planned)
 
