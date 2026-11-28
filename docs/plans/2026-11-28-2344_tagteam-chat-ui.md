@@ -62,7 +62,7 @@ Each adapter is one C file that turns its protocol into the same events:
 1. **C1, process and line tools.** `spawn.c` (pipes, process group, signal reset, close-on-exec, timeout, kill) and a JSON-lines reader (partial lines, a size cap). Unit tests with `/bin/sh` children.
 2. **C2, Claude adapter.** Encoder (user turn, control responses) and decoder (stream-json lines to events). Record real stream-json fixtures with one short prompt. Unit tests on the fixtures.
 3. **C3, engine and `-p` mode.** Task creation (worktree, branch), the session loop, `conversation.jsonl`, the `-p` printer. First usable command: `tagteam -p "<prompt>"` with Claude Code.
-4. **C4, Codex adapter and handoff.** App-server encoder and decoder, the scheduler, the handoff journal, the bundle writer, WAIT. Integration tests with fake agents (small scripts that speak each protocol and send a limit) never spend quota.
+4. **C4, Codex adapter and handoff.** App-server encoder and decoder, the scheduler, the handoff journal, the bundle writer, WAIT. Integration tests with fake agents (small C programs that speak each protocol and send a limit) never spend quota.
 5. **C5, chat UI.** termbox2: header (task, rung, model, state), transcript with scrollback, input line, approval prompt, handoff banner, slash commands.
 6. **C6, agy adapter.** ACP client, the agy log watcher for the account quota.
 7. **C7, resume and doctor.** `tagteam resume`, `tagteam ls`, `tagteam stop`, `tagteam doctor`.

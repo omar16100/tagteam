@@ -45,3 +45,13 @@ Text from the real screens. A pattern is a fixed substring unless the text says 
 ## Decision needed
 
 Trust dialogs show for each new worktree path, for all three agents. tagteam can accept them for worktrees that it made from your repository (`auto_trust = true`), or stop and ask you each time (`NEEDS_USER`). The plan default is to stop and ask.
+
+## C2 recording notes (Claude Code stream-json)
+
+Recorded on 28 Nov 2026 with `ttfix record-claude` (Claude Code 2.1.332, model `haiku`). Fixtures: `tests/fixtures/claude/stream-tool-turn.*` and `tests/fixtures/claude/stream-permission-turn.*`.
+
+- The `initialize` control request needs no prompt. Its answer has the account, the version, the commands and the model list.
+- A `rate_limit_event` line comes during a turn: `rate_limit_info` with `status`, `resetsAt`, `rateLimitType` and `unifiedWindows` (for example `seven_day.utilization`). tagteam can show the pool state before a limit.
+- A tool call that needs permission sends `control_request` with `request.subtype = "can_use_tool"`, `tool_name`, `input`, `tool_use_id`, `description`, `display_name` and `permission_suggestions`. The answer is `control_response` with `response.response = {"behavior": "allow", "updatedInput": ...}`.
+- Read-only shell commands (for example `echo`) and the user allow rules need no permission. `--setting-sources local` skips the user settings for a recording.
+- The turn ends with a `result` line: `subtype`, `is_error`, `result`, `stop_reason`, `num_turns`, `session_id`, `permission_denials`.

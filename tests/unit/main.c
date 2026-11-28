@@ -11,6 +11,7 @@ void suite_cli(void);
 void suite_config(void);
 void suite_lines(void);
 void suite_spawn(void);
+void suite_scrub(void);
 
 int main(void) {
     suite_str();
@@ -19,6 +20,7 @@ int main(void) {
     suite_config();
     suite_lines();
     suite_spawn();
+    suite_scrub();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }

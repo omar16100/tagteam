@@ -32,24 +32,37 @@ LDFLAGS += $(SAN)
 SRC_LIB  = $(filter-out src/main.c,$(wildcard src/*.c src/adapters/*.c))
 VENDOR   = vendor/cjson/cJSON.c vendor/tomlc17/tomlc17.c
 TESTS    = $(wildcard tests/unit/*.c)
+# Developer tools (ttfix). Not part of the tagteam binary.
+TOOLS_LIB = $(filter-out tools/ttfix/main.c,$(wildcard tools/ttfix/*.c))
 
 OBJ_LIB    = $(patsubst %.c,$(BUILD)/obj/%.o,$(SRC_LIB))
 OBJ_VENDOR = $(patsubst %.c,$(BUILD)/obj/%.o,$(VENDOR))
 OBJ_MAIN   = $(BUILD)/obj/src/main.o
 OBJ_TESTS  = $(patsubst %.c,$(BUILD)/obj/%.o,$(TESTS))
+OBJ_TOOLS  = $(patsubst %.c,$(BUILD)/obj/%.o,$(TOOLS_LIB))
 
 BIN       = $(BUILD)/tagteam
+TTFIX     = $(BUILD)/ttfix
 UNIT_BIN  = $(BUILD)/unit-tests
 
-.PHONY: all test unit debug asan clean size
+.PHONY: all tools test unit debug asan clean size
 
 all: $(BIN)
+
+tools: $(TTFIX)
 
 $(BIN): $(OBJ_MAIN) $(OBJ_LIB) $(OBJ_VENDOR)
 	$(CC) $(LDFLAGS) -o $@ $^
 
-$(UNIT_BIN): $(OBJ_TESTS) $(OBJ_LIB) $(OBJ_VENDOR)
+$(TTFIX): $(BUILD)/obj/tools/ttfix/main.o $(OBJ_TOOLS) $(OBJ_LIB) $(OBJ_VENDOR)
 	$(CC) $(LDFLAGS) -o $@ $^
+
+$(UNIT_BIN): $(OBJ_TESTS) $(OBJ_TOOLS) $(OBJ_LIB) $(OBJ_VENDOR)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+$(BUILD)/obj/tools/%.o: tools/%.c $(wildcard include/tagteam/*.h) $(wildcard tools/ttfix/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS_SRC) -c -o $@ $<
 
 $(BUILD)/obj/vendor/%.o: vendor/%.c
 	@mkdir -p $(dir $@)
