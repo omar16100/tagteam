@@ -56,6 +56,32 @@ static void paths_inside_and_outside(void) {
     T_CHECK(!tt_path_inside(p, root));                /* an existing file that is a symlink */
 }
 
+static void dangling_symlinks_and_git_case(void) {
+    char root[1024], outside[1024], link[1200], p[1300];
+    T_EQ_INT(th_tmpdir(root, sizeof root), 0);
+    T_EQ_INT(th_tmpdir(outside, sizeof outside), 0);
+    /* A symlink to a file that does not exist yet: a write would create it
+     * outside root. */
+    char missing[1200];
+    snprintf(missing, sizeof missing, "%s/authorized_keys", outside);
+    snprintf(link, sizeof link, "%s/evil", root);
+    T_EQ_INT(symlink(missing, link), 0);
+    T_CHECK(!tt_path_inside(link, root));
+    T_CHECK(!tt_path_inside("evil", root));
+    /* A symlink to a directory that does not exist. */
+    char missing_dir[1200];
+    snprintf(missing_dir, sizeof missing_dir, "%s/no/such/dir", outside);
+    snprintf(link, sizeof link, "%s/d", root);
+    T_EQ_INT(symlink(missing_dir, link), 0);
+    snprintf(p, sizeof p, "%s/d/x.txt", root);
+    T_CHECK(!tt_path_inside(p, root));
+    /* .git in another case is the same entry on a case-insensitive file system. */
+    T_CHECK(!tt_path_inside(".GIT/config", root));
+    T_CHECK(!tt_path_inside("sub/.Git", root));
+    T_CHECK(tt_path_inside("sub/.github/workflows/ci.yml", root));
+}
+
 void suite_pathcheck(void) {
     T_RUN(paths_inside_and_outside);
+    T_RUN(dangling_symlinks_and_git_case);
 }
