@@ -50,6 +50,9 @@ int tt_str_vappendf(tt_str *s, const char *fmt, va_list ap)
  * a truncated, NUL-terminated dst if src does not fit. */
 int tt_copy(char *dst, size_t dstsize, const char *src);
 
+/* A random UUID v4 ("xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx") from /dev/urandom. */
+int tt_uuid4(char out[37]);
+
 /* An arena: many small allocations, one free. Allocations are aligned
  * for any type. A zeroed tt_arena is a valid empty arena. */
 typedef struct tt_arena_block tt_arena_block;

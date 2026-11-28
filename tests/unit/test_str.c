@@ -55,7 +55,21 @@ static void strerror_names_codes(void) {
     T_EQ_STR(tt_strerror(-999), "unknown error");
 }
 
+static void uuid4_format_and_uniqueness(void) {
+    char a[37], b[37];
+    T_EQ_INT(tt_uuid4(a), TT_OK);
+    T_EQ_INT(tt_uuid4(b), TT_OK);
+    T_EQ_INT(strlen(a), 36);
+    T_CHECK(a[8] == '-' && a[13] == '-' && a[18] == '-' && a[23] == '-');
+    T_CHECK(a[14] == '4');
+    T_CHECK(strchr("89ab", a[19]) != NULL);
+    for (int i = 0; i < 36; i++)
+        T_CHECK(a[i] == '-' || strchr("0123456789abcdef", a[i]) != NULL);
+    T_CHECK(strcmp(a, b) != 0);
+}
+
 void suite_str(void) {
+    T_RUN(uuid4_format_and_uniqueness);
     T_RUN(append_keeps_nul);
     T_RUN(empty_string_is_valid);
     T_RUN(appendf_formats_and_grows);
