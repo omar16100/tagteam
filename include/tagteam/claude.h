@@ -1,0 +1,36 @@
+/* claude.h: the Claude Code adapter (stream-json protocol).
+ *
+ * Claude Code runs as
+ *   claude -p --input-format stream-json --output-format stream-json
+ *          --verbose --include-partial-messages --permission-prompt-tool stdio
+ * and reads one JSON line for each message on stdin.
+ */
+#ifndef TAGTEAM_CLAUDE_H
+#define TAGTEAM_CLAUDE_H
+
+#include "tagteam/agent.h"
+#include "tagteam/util.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct tt_claude {
+    tt_arena arena; /* the strings of the last decoded events */
+} tt_claude;
+
+void tt_claude_init(tt_claude *c);
+void tt_claude_free(tt_claude *c);
+
+/* Decode one output line into at most max events; *n gets the count. The
+ * event strings stay valid until the next call. TT_EPARSE: not JSON. */
+int tt_claude_decode(tt_claude *c, const char *line, tt_event *ev, size_t max, size_t *n);
+
+/* Each encoder appends one JSON line and "\n" to out. */
+int tt_claude_encode_init(tt_str *out, const char *request_id);
+int tt_claude_encode_user(tt_str *out, const char *text);
+int tt_claude_encode_allow(tt_str *out, const char *request_id, const char *input_json);
+int tt_claude_encode_deny(tt_str *out, const char *request_id, const char *message);
+int tt_claude_encode_set_model(tt_str *out, const char *request_id, const char *model);
+int tt_claude_encode_interrupt(tt_str *out, const char *request_id);
+
+#endif

@@ -49,7 +49,7 @@ static void tokens_and_time_zones(void) {
     T_EQ_INT(ttfix_scrub_init(&s, NULL), TT_OK);
     T_EQ_STR(text(&s, "key sk-ant-abcdefghijklmnop end"), "key <redacted> end");
     T_EQ_STR(text(&s, "ghp_0123456789abcdefXYZ"), "<redacted>");
-    T_EQ_STR(text(&s, "resets 8am (Asia/Singapore)"), "resets 8am (Asia/Shanghai)");
+    T_EQ_STR(text(&s, "resets 8am (Asia/Hong_Kong)"), "resets 8am (Asia/Shanghai)");
     T_EQ_STR(text(&s, "Australia/Perth"), "Asia/Shanghai");
     ttfix_scrub_free(&s);
 }
