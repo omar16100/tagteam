@@ -16,6 +16,7 @@ void suite_claude(void);
 void suite_policy(void);
 void suite_task(void);
 void suite_git(void);
+void suite_engine(void);
 
 int main(void) {
     suite_str();
@@ -29,6 +30,7 @@ int main(void) {
     suite_policy();
     suite_task();
     suite_git();
+    suite_engine();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }
