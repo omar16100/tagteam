@@ -1,0 +1,1 @@
+{"step_index": 5, "source": "SYSTEM", "type": "ERROR_MESSAGE", "status": "DONE", "error": "API error (attempt 1): RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Resets in 0s.", "created_at": "2026-10-30T06:43:29Z"}
