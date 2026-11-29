@@ -1,2 +1,2 @@
-{"type":"control_request","request_id":"req-init","request":{"subtype":"initialize"}}
+{"type":"control_request","request_id":"00000000-0000-4000-8000-000000000001","request":{"subtype":"initialize"}}
 {"type":"user","message":{"role":"user","content":"Run the shell command `echo tagteam-ok` with the Bash tool. Then reply with the single word DONE."}}

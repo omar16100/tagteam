@@ -56,6 +56,16 @@ static bool in_list(const char *key, const char *const *list, size_t n) {
     return false;
 }
 
+/* An ID key: one in ID_KEYS, or a key that ends in "Id" or "_id". */
+static bool is_id_key(const char *key) {
+    if (key == NULL)
+        return false;
+    if (in_list(key, ID_KEYS, COUNT(ID_KEYS)))
+        return true;
+    size_t n = strlen(key);
+    return (n > 2 && strcmp(key + n - 2, "Id") == 0) || (n > 3 && strcmp(key + n - 3, "_id") == 0);
+}
+
 int ttfix_scrub_init(ttfix_scrub *s, const char *home) {
     memset(s, 0, sizeof *s);
     s->home = home;
@@ -246,7 +256,11 @@ int ttfix_scrub_json(ttfix_scrub *s, cJSON *node, const char *key) {
         tt_str_init(&v);
         tt_str_init(&w);
         int rc;
-        if (in_list(key, ID_KEYS, COUNT(ID_KEYS))) {
+        regmatch_t m;
+        if (is_id_key(key) && regexec(&s->re_uuid, node->valuestring, 1, &m, 0) != 0) {
+            /* An ID with no UUID inside: one fake ID for each value. An ID
+             * with a UUID inside goes through the text rules below, so the
+             * same UUID gets the same fake ID in each field. */
             rc = fake_id(s, node->valuestring, strlen(node->valuestring), &v);
         } else {
             rc = ttfix_scrub_text(s, node->valuestring, &w);

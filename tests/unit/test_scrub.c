@@ -33,6 +33,22 @@ static void id_keys_get_stable_fake_ids(void) {
     ttfix_scrub_free(&s);
 }
 
+static void linked_ids_stay_linked(void) {
+    ttfix_scrub s;
+    T_EQ_INT(ttfix_scrub_init(&s, NULL), TT_OK);
+    /* An ID with a UUID inside keeps its prefix, in each field. */
+    T_EQ_STR(line(&s, "{\"id\":\"exec-7aa6fef5-5f4e-4ac9-8fcb-19c4de299a70\","
+                      "\"itemId\":\"exec-7aa6fef5-5f4e-4ac9-8fcb-19c4de299a70\"}"),
+             "{\"id\":\"exec-00000000-0000-4000-8000-000000000001\","
+             "\"itemId\":\"exec-00000000-0000-4000-8000-000000000001\"}");
+    /* An ID without a UUID gets the same fake ID under each ID key. */
+    T_EQ_STR(line(&s, "{\"id\":\"toolu_01ABC\",\"tool_use_id\":\"toolu_01ABC\",\"threadId\":\"t-x\"}"),
+             "{\"id\":\"00000000-0000-4000-8000-000000000002\","
+             "\"tool_use_id\":\"00000000-0000-4000-8000-000000000002\","
+             "\"threadId\":\"00000000-0000-4000-8000-000000000003\"}");
+    ttfix_scrub_free(&s);
+}
+
 static void paths_emails_and_uuids_in_text(void) {
     ttfix_scrub s;
     T_EQ_INT(ttfix_scrub_init(&s, "/Users/alice"), TT_OK);
@@ -224,6 +240,7 @@ void suite_scrub(void) {
     T_RUN(stream_filters_and_scrubs);
     T_RUN(stream_text_mode_and_bad_json);
     T_RUN(id_keys_get_stable_fake_ids);
+    T_RUN(linked_ids_stay_linked);
     T_RUN(paths_emails_and_uuids_in_text);
     T_RUN(tokens_and_time_zones);
     T_RUN(fixed_keys_get_neutral_values);

@@ -1,3 +1,3 @@
-{"type":"control_request","request_id":"req-init","request":{"subtype":"initialize"}}
+{"type":"control_request","request_id":"00000000-0000-4000-8000-000000000001","request":{"subtype":"initialize"}}
 {"type":"user","message":{"role":"user","content":"Create a file named note.txt that contains the word hi. Use the Write tool. Then reply with the single word DONE."}}
-{"type":"control_response","response":{"subtype":"success","request_id":"00000000-0000-4000-8000-000000000001","response":{"behavior":"allow","updatedInput":{"file_path":"/private/tmp/ttfix-claude.0qwO20/note.txt","content":"hi\n"}}}}
+{"type":"control_response","response":{"subtype":"success","request_id":"00000000-0000-4000-8000-000000000002","response":{"behavior":"allow","updatedInput":{"file_path":"/private/tmp/ttfix-claude.OlUMhD/note.txt","content":"hi\n"}}}}
