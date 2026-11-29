@@ -19,6 +19,7 @@ void suite_git(void);
 void suite_engine(void);
 void suite_pathcheck(void);
 void suite_codex(void);
+void suite_reset(void);
 
 int main(void) {
     suite_str();
@@ -35,6 +36,7 @@ int main(void) {
     suite_engine();
     suite_pathcheck();
     suite_codex();
+    suite_reset();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }
