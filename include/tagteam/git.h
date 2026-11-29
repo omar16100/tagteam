@@ -5,6 +5,11 @@
 
 #include "tagteam/util.h"
 
+/* Run "git -C dir <args...>" (args NULL-terminated, at most 12). out gets
+ * stdout and err gets stderr (either can be NULL); exit_code gets the exit
+ * status. Returns TT_OK if git ran, also when its exit status is not 0. */
+int tt_git(const char *dir, const char *const *args, tt_str *out, tt_str *err, int *exit_code);
+
 /* The top directory of the repository that contains dir. */
 int tt_git_root(const char *dir, tt_str *root);
 

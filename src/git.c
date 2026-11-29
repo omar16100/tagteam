@@ -10,9 +10,11 @@
 #define GIT_TIMEOUT_MS 60000
 #define GIT_MAX_OUTPUT (1u << 20)
 
-/* Run "git -C dir <args...>". out gets stdout, err gets stderr. */
-static int git(const char *dir, const char *const *args, tt_str *out, tt_str *err) {
+int tt_git(const char *dir, const char *const *args, tt_str *out, tt_str *err, int *exit_code) {
     const char *argv[16];
+    tt_str sink_out, sink_err;
+    tt_str_init(&sink_out);
+    tt_str_init(&sink_err);
     size_t n = 0;
     argv[n++] = "git";
     argv[n++] = "-C";
@@ -22,7 +24,19 @@ static int git(const char *dir, const char *const *args, tt_str *out, tt_str *er
     argv[n] = NULL;
     tt_spawn_opts o = {argv, NULL, NULL, false};
     int code = -1;
-    int rc = tt_run_split(&o, GIT_TIMEOUT_MS, GIT_MAX_OUTPUT, out, err, &code);
+    int rc = tt_run_split(&o, GIT_TIMEOUT_MS, GIT_MAX_OUTPUT, out != NULL ? out : &sink_out,
+                          err != NULL ? err : &sink_err, &code);
+    tt_str_free(&sink_out);
+    tt_str_free(&sink_err);
+    if (exit_code != NULL)
+        *exit_code = code;
+    return rc;
+}
+
+/* Run git; TT_EIO if its exit status is not 0. */
+static int git(const char *dir, const char *const *args, tt_str *out, tt_str *err) {
+    int code = -1;
+    int rc = tt_git(dir, args, out, err, &code);
     if (rc != TT_OK)
         return rc;
     return code == 0 ? TT_OK : TT_EIO;

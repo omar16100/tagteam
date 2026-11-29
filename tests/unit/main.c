@@ -21,6 +21,7 @@ void suite_pathcheck(void);
 void suite_codex(void);
 void suite_reset(void);
 void suite_sched(void);
+void suite_handoff(void);
 
 int main(void) {
     suite_str();
@@ -39,6 +40,7 @@ int main(void) {
     suite_codex();
     suite_reset();
     suite_sched();
+    suite_handoff();
     printf("%d checks, %d failures\n", t_checks, t_failures);
     return t_failures == 0 ? 0 : 1;
 }
