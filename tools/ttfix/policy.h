@@ -13,4 +13,10 @@
 
 bool ttfix_tool_allowed(const char *tool, const cJSON *input, const char *scratch_dir);
 
+/* Codex: a fileChange item is allowed if it has changes and the path of each
+ * change is inside the scratch directory. A command is allowed only if it is
+ * exactly "echo tagteam-ok". */
+bool ttfix_codex_change_allowed(const cJSON *item, const char *scratch_dir);
+bool ttfix_codex_command_allowed(const char *command);
+
 #endif

@@ -1,0 +1,5 @@
+{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ttfix","version":"0.0.1"}}}
+{"method":"initialized"}
+{"id":2,"method":"thread/start","params":{"cwd":"/home/user/src/app.tagteam/demo","approvalPolicy":"untrusted","sandbox":"read-only"}}
+{"id":3,"method":"turn/start","params":{"threadId":"00000000-0000-4000-8000-000000000001","input":[{"type":"text","text":"Create a file named note.txt that contains the word hi. Then reply with the single word DONE."}]}}
+{"id":0,"result":{"decision":"decline"}}

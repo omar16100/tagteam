@@ -8,6 +8,9 @@
  *       PREFIX.input.jsonl and PREFIX.output.jsonl.
  *       This sends one short prompt, so it uses a small amount of quota.
  *       CLAUDE_CONFIG_DIR selects the profile.
+ *   ttfix record-codex [--codex PATH] [--prompt TEXT] PREFIX
+ *       The same for one Codex app-server turn (read-only sandbox, approvals
+ *       on): accept only file changes in the scratch directory, decline the rest.
  */
 #include "policy.h"
 #include "scrub.h"
@@ -16,6 +19,7 @@
 #include "tagteam/spawn.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -29,7 +33,8 @@
 
 static int usage(void) {
     fputs("usage: ttfix scrub [--home DIR] [--match TEXT]... [--max N] [--text] IN OUT\n"
-          "       ttfix record-claude [--model M] [--claude PATH] [--prompt TEXT] PREFIX\n",
+          "       ttfix record-claude [--model M] [--claude PATH] [--prompt TEXT] PREFIX\n"
+          "       ttfix record-codex [--codex PATH] [--prompt TEXT] PREFIX\n",
           stderr);
     return 2;
 }
@@ -313,6 +318,219 @@ static int cmd_record_claude(int argc, char **argv) {
     return done && rc == TT_OK ? 0 : 1;
 }
 
+/* --- Codex app-server (JSON-RPC without the "jsonrpc" field) --- */
+
+typedef struct codex_item {
+    char id[128];
+    bool allowed;
+} codex_item;
+
+static int rpc_request(recorder *r, int id, const char *method, cJSON *params) {
+    cJSON *m = cJSON_CreateObject();
+    cJSON_AddNumberToObject(m, "id", id);
+    cJSON_AddStringToObject(m, "method", method);
+    if (params != NULL)
+        cJSON_AddItemToObject(m, "params", params);
+    int rc = send_line(r, m);
+    cJSON_Delete(m);
+    return rc;
+}
+
+static int rpc_answer(recorder *r, const cJSON *id, const char *decision) {
+    cJSON *m = cJSON_CreateObject();
+    cJSON_AddItemToObject(m, "id", cJSON_Duplicate(id, 1));
+    if (decision != NULL) {
+        cJSON_AddStringToObject(cJSON_AddObjectToObject(m, "result"), "decision", decision);
+    } else {
+        cJSON *e = cJSON_AddObjectToObject(m, "error");
+        cJSON_AddNumberToObject(e, "code", -32601);
+        cJSON_AddStringToObject(e, "message", "ttfix does not support this request");
+    }
+    int rc = send_line(r, m);
+    cJSON_Delete(m);
+    return rc;
+}
+
+static int cmd_record_codex(int argc, char **argv) {
+    const char *codex = "codex";
+    const char *prompt = "Create a file named note.txt that contains the word hi. "
+                         "Then reply with the single word DONE.";
+    int i = 2;
+    for (; i < argc && argv[i][0] == '-'; i++) {
+        if (strcmp(argv[i], "--codex") == 0 && i + 1 < argc)
+            codex = argv[++i];
+        else if (strcmp(argv[i], "--prompt") == 0 && i + 1 < argc)
+            prompt = argv[++i];
+        else
+            return usage();
+    }
+    if (argc - i != 1)
+        return usage();
+    const char *prefix = argv[i];
+
+    char tmpl[] = "/tmp/ttfix-codex.XXXXXX", dir[PATH_MAX];
+    if (mkdtemp(tmpl) == NULL || realpath(tmpl, dir) == NULL) {
+        perror("ttfix: mkdtemp");
+        return 1;
+    }
+    const char *git_argv[] = {"git", "init", "-q", NULL};
+    tt_spawn_opts git = {git_argv, NULL, dir, false};
+    tt_str tmp;
+    tt_str_init(&tmp);
+    int code = 0;
+    if (tt_run_capture(&git, 10000, 4096, &tmp, &code) != TT_OK || code != 0) {
+        fprintf(stderr, "ttfix: git init failed in %s\n", dir);
+        return 1;
+    }
+
+    const char *cargv[] = {codex, "app-server", NULL};
+    recorder r;
+    tt_str_init(&r.sent);
+    tt_str_init(&r.got);
+    tt_spawn_opts o = {cargv, NULL, dir, true};
+    if (tt_spawn(&o, &r.proc) != TT_OK) {
+        fprintf(stderr, "ttfix: cannot start %s\n", codex);
+        return 1;
+    }
+    cJSON *init = cJSON_CreateObject();
+    cJSON *ci = cJSON_AddObjectToObject(init, "clientInfo");
+    cJSON_AddStringToObject(ci, "name", "ttfix");
+    cJSON_AddStringToObject(ci, "version", "0.0.1");
+    rpc_request(&r, 1, "initialize", init);
+
+    codex_item items[32];
+    size_t n_items = 0;
+    tt_lines lines;
+    tt_lines_init(&lines, 8u << 20);
+    tt_str kinds, err;
+    tt_str_init(&kinds);
+    tt_str_init(&err);
+    bool done = false;
+    time_t deadline = time(NULL) + 240;
+    while (!done && time(NULL) < deadline && r.proc.out_fd >= 0) {
+        struct pollfd pfd[2] = {{r.proc.out_fd, POLLIN, 0}, {r.proc.err_fd, POLLIN, 0}};
+        if (poll(pfd, 2, 500) <= 0)
+            continue;
+        char buf[65536];
+        ssize_t n;
+        if (r.proc.err_fd >= 0 && (n = read(r.proc.err_fd, buf, sizeof buf)) > 0)
+            tt_str_append(&err, buf, (size_t)n);
+        n = read(r.proc.out_fd, buf, sizeof buf);
+        if (n == 0)
+            break;
+        if (n < 0)
+            continue;
+        tt_lines_feed(&lines, buf, (size_t)n);
+        const char *line;
+        size_t len;
+        int got;
+        while ((got = tt_lines_next(&lines, &line, &len)) != 0) {
+            if (got < 0 || len == 0)
+                continue;
+            tt_str_append(&r.got, line, len);
+            tt_str_appendz(&r.got, "\n");
+            cJSON *msg = cJSON_Parse(line);
+            if (msg == NULL)
+                continue;
+            const cJSON *id = cJSON_GetObjectItemCaseSensitive(msg, "id");
+            const char *method = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(msg, "method"));
+            const cJSON *params = cJSON_GetObjectItemCaseSensitive(msg, "params");
+            tt_str_appendf(&kinds, " %s", method != NULL ? method : "response");
+            if (method == NULL && cJSON_IsNumber(id)) {
+                int rid = (int)id->valuedouble;
+                const cJSON *result = cJSON_GetObjectItemCaseSensitive(msg, "result");
+                if (result == NULL) {
+                    fprintf(stderr, "ttfix: request %d failed: %.300s\n", rid, line);
+                    done = true;
+                } else if (rid == 1) {
+                    cJSON *note = cJSON_CreateObject();
+                    cJSON_AddStringToObject(note, "method", "initialized");
+                    send_line(&r, note);
+                    cJSON_Delete(note);
+                    cJSON *ts = cJSON_CreateObject();
+                    cJSON_AddStringToObject(ts, "cwd", dir);
+                    cJSON_AddStringToObject(ts, "approvalPolicy", "untrusted");
+                    cJSON_AddStringToObject(ts, "sandbox", "read-only");
+                    rpc_request(&r, 2, "thread/start", ts);
+                } else if (rid == 2) {
+                    const char *tid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(
+                        cJSON_GetObjectItemCaseSensitive(result, "thread"), "id"));
+                    cJSON *turn = cJSON_CreateObject();
+                    cJSON_AddStringToObject(turn, "threadId", tid != NULL ? tid : "");
+                    cJSON *input = cJSON_AddArrayToObject(turn, "input");
+                    cJSON *text = cJSON_CreateObject();
+                    cJSON_AddStringToObject(text, "type", "text");
+                    cJSON_AddStringToObject(text, "text", prompt);
+                    cJSON_AddItemToArray(input, text);
+                    rpc_request(&r, 3, "turn/start", turn);
+                }
+            } else if (method != NULL && id != NULL) {
+                /* A server request: approvals by the ttfix policy only. */
+                const char *item_id =
+                    cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "itemId"));
+                if (strcmp(method, "item/fileChange/requestApproval") == 0) {
+                    bool ok = false;
+                    for (size_t k = 0; item_id != NULL && k < n_items; k++)
+                        if (strcmp(items[k].id, item_id) == 0)
+                            ok = items[k].allowed;
+                    rpc_answer(&r, id, ok ? "accept" : "decline");
+                    if (!ok)
+                        fputs("ttfix: declined a file change\n", stderr);
+                } else if (strcmp(method, "item/commandExecution/requestApproval") == 0) {
+                    const char *cmd =
+                        cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "command"));
+                    bool ok = ttfix_codex_command_allowed(cmd);
+                    rpc_answer(&r, id, ok ? "accept" : "decline");
+                    if (!ok)
+                        fprintf(stderr, "ttfix: declined the command %.120s\n", cmd != NULL ? cmd : "?");
+                } else {
+                    rpc_answer(&r, id, NULL);
+                }
+            } else if (method != NULL && strcmp(method, "item/started") == 0) {
+                const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, "item");
+                const char *type = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "type"));
+                const char *iid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "id"));
+                if (type != NULL && strcmp(type, "fileChange") == 0 && iid != NULL && n_items < 32) {
+                    tt_copy(items[n_items].id, sizeof items[n_items].id, iid);
+                    items[n_items].allowed = ttfix_codex_change_allowed(item, dir);
+                    n_items++;
+                }
+            } else if (method != NULL && strcmp(method, "turn/completed") == 0) {
+                done = true;
+            }
+            cJSON_Delete(msg);
+        }
+    }
+    tt_proc_kill(&r.proc, 3000, &code);
+    tt_lines_free(&lines);
+
+    ttfix_scrub s;
+    ttfix_scrub_init(&s, getenv("HOME"));
+    tt_str path;
+    tt_str_init(&path);
+    tt_str_appendf(&path, "%s.input.jsonl", prefix);
+    int rc = write_scrubbed(&s, tt_str_cstr(&path), &r.sent);
+    tt_str_clear(&path);
+    tt_str_appendf(&path, "%s.output.jsonl", prefix);
+    if (rc == TT_OK)
+        rc = write_scrubbed(&s, tt_str_cstr(&path), &r.got);
+    tt_str clean;
+    tt_str_init(&clean);
+    size_t tail = err.len > 400 ? err.len - 400 : 0;
+    ttfix_scrub_text(&s, tt_str_cstr(&err) + tail, &clean);
+    ttfix_scrub_free(&s);
+    printf("turn completed: %s\nmessages:%s\nstderr tail: %s\nscratch dir: %s\n",
+           done ? "yes" : "no", tt_str_cstr(&kinds), tt_str_cstr(&clean), dir);
+    tt_str_free(&r.sent);
+    tt_str_free(&r.got);
+    tt_str_free(&kinds);
+    tt_str_free(&err);
+    tt_str_free(&clean);
+    tt_str_free(&path);
+    tt_str_free(&tmp);
+    return done && rc == TT_OK ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc < 2)
@@ -321,5 +539,7 @@ int main(int argc, char **argv) {
         return cmd_scrub(argc, argv);
     if (strcmp(argv[1], "record-claude") == 0)
         return cmd_record_claude(argc, argv);
+    if (strcmp(argv[1], "record-codex") == 0)
+        return cmd_record_codex(argc, argv);
     return usage();
 }

@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+#include "tagteam/pathcheck.h"
+
 #define EXPECTED_COMMAND "echo tagteam-ok"
 
 static bool has_prefix_dir(const char *path, const char *dir) {
@@ -37,4 +39,21 @@ bool ttfix_tool_allowed(const char *tool, const cJSON *input, const char *scratc
         return cJSON_IsString(fp) && inside(fp->valuestring, scratch_dir);
     }
     return false;
+}
+
+bool ttfix_codex_change_allowed(const cJSON *item, const char *scratch_dir) {
+    const cJSON *changes = cJSON_GetObjectItemCaseSensitive(item, "changes");
+    if (!cJSON_IsArray(changes) || cJSON_GetArraySize(changes) == 0)
+        return false;
+    const cJSON *c;
+    cJSON_ArrayForEach(c, changes) {
+        const char *path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(c, "path"));
+        if (path == NULL || !tt_path_inside(path, scratch_dir))
+            return false;
+    }
+    return true;
+}
+
+bool ttfix_codex_command_allowed(const char *command) {
+    return command != NULL && strcmp(command, EXPECTED_COMMAND) == 0;
 }
