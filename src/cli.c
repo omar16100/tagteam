@@ -26,6 +26,7 @@ static const char USAGE[] =
     "                            edits = file edits inside the task worktree only;\n"
     "                            all = every call, also shell commands (use with care)\n"
     "  --config <file>           the config file (default: ~/.config/tagteam/config.toml)\n"
+    "  --no-wait                 when all rungs are blocked, exit 3; do not wait for a reset\n"
     "\n"
     "exit codes: 0 done, 1 error, 2 usage, 3 usage limit, 4 login error\n";
 
@@ -36,7 +37,7 @@ static const char BUILTIN_CONFIG[] =
     "[ladders]\ndefault = [\"claude:default\"]\n";
 
 typedef struct cli_opts {
-    bool print;
+    bool print, no_wait;
     const char *dir, *name, *ladder, *config;
     int data_class;
     tt_approve approve;
@@ -68,6 +69,10 @@ static int parse(int argc, char **argv, cli_opts *o, FILE *err) {
         }
         if (strcmp(a, "-p") == 0 || strcmp(a, "--print") == 0) {
             o->print = true;
+            continue;
+        }
+        if (strcmp(a, "--no-wait") == 0) {
+            o->no_wait = true;
             continue;
         }
         static const char *const with_value[] = {"-C", "--cd", "-n", "--name", "-l", "--ladder",
@@ -176,8 +181,9 @@ int tt_cli_main(int argc, char **argv, FILE *out, FILE *err) {
         code = TT_EXIT_ERROR;
         goto out;
     }
-    tt_run_opts ro = {&cfg, o.dir, o.name, o.ladder, tt_str_cstr(&o.prompt), o.data_class,
-                      o.approve, NULL, 0, out, err, NULL};
+    tt_run_opts ro = {.cfg = &cfg, .dir = o.dir, .name = o.name, .ladder = o.ladder,
+                      .prompt = tt_str_cstr(&o.prompt), .data_class = o.data_class,
+                      .approve = o.approve, .out = out, .err = err, .no_wait = o.no_wait};
     code = tt_run_print(&ro);
     tt_config_free(&cfg);
 out:

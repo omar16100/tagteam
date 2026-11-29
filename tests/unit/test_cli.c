@@ -99,6 +99,22 @@ static void print_mode_runs_a_task(void) {
     done(&r);
 }
 
+static void no_wait_exits_3_at_a_limit(void) {
+    char config[1100], repo[1024], state[1024];
+    fake_config(config, sizeof config);
+    T_EQ_INT(th_repo(repo, sizeof repo), 0);
+    T_EQ_INT(th_tmpdir(state, sizeof state), 0);
+    setenv("XDG_STATE_HOME", state, 1);
+    setenv("FAKE_CLAUDE_MODE", "limit", 1);
+    char *argv[] = {"tagteam", "-p", "--no-wait", "--config", config, "-C", repo, "x", NULL};
+    cli_result r = run(8, argv);
+    T_EQ_INT(r.code, 3);
+    T_CONTAINS(r.err, "[wait] all rungs are blocked until");
+    unsetenv("FAKE_CLAUDE_MODE");
+    unsetenv("XDG_STATE_HOME");
+    done(&r);
+}
+
 static void print_mode_usage_errors(void) {
     char *bad_approve[] = {"tagteam", "-p", "--approve", "some", "x", NULL};
     cli_result r = run(5, bad_approve);
@@ -140,6 +156,7 @@ static void chat_ui_is_not_ready(void) {
 
 void suite_cli(void) {
     T_RUN(print_mode_runs_a_task);
+    T_RUN(no_wait_exits_3_at_a_limit);
     T_RUN(print_mode_usage_errors);
     T_RUN(missing_config_file_is_an_error);
     T_RUN(chat_ui_is_not_ready);
