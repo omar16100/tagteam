@@ -206,6 +206,13 @@ static bool is_edit_tool(const char *tool) {
  * (Codex). */
 static bool edit_in_worktree(const session *s, const char *detail) {
     cJSON *input = detail != NULL ? cJSON_Parse(detail) : NULL;
+    /* A request for a write grant (Codex grantRoot) is never an edit in the
+     * worktree: the grant would let later writes skip this check. */
+    const cJSON *grant = cJSON_GetObjectItemCaseSensitive(input, "grant_root");
+    if (grant != NULL && !cJSON_IsNull(grant)) {
+        cJSON_Delete(input);
+        return false;
+    }
     const char *path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(input, "file_path"));
     if (path == NULL)
         path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(input, "notebook_path"));
@@ -252,10 +259,13 @@ static void approve(session *s, const tt_event *e) {
     } else if (s->o->approve == TT_APPROVE_EDITS && is_edit_tool(e->tool)) {
         allow = edit_in_worktree(s, e->detail);
         if (!allow)
-            why = " (outside the task worktree)";
+            why = e->detail != NULL && strstr(e->detail, "\"grant_root\"") != NULL
+                      ? " (asks for a write grant for the session)"
+                      : " (outside the task worktree)";
     }
     const char *message = why[0] != '\0'
-                              ? "tagteam allows file edits only inside the task worktree."
+                              ? "tagteam allows file edits only inside the task worktree, "
+                                "one change at a time."
                               : "tagteam -p does not allow this tool call. "
                                 "Use --approve to change the policy.";
     tt_str line;

@@ -362,7 +362,14 @@ static void decode_server_request(out *o, const cJSON *root, const char *method,
         e->text = keep(o, str(params, "reason"));
         if (is(method, "item/fileChange/requestApproval")) {
             e->tool = "fileChange";
-            e->detail = keep(o, find_change(o->c, str(params, "itemId")));
+            /* grantRoot asks for writes under a folder for the rest of the
+             * session; it goes to the policy, which denies it. */
+            cJSON *d = cJSON_Parse(find_change(o->c, str(params, "itemId")));
+            const cJSON *grant = obj(params, "grantRoot");
+            if (d != NULL && grant != NULL && !cJSON_IsNull(grant))
+                cJSON_AddItemToObject(d, "grant_root", cJSON_Duplicate(grant, 1));
+            e->detail = d != NULL ? keep_json(o, d) : keep(o, "{\"file_paths\":[]}");
+            cJSON_Delete(d);
         } else {
             e->tool = "commandExecution";
             cJSON *d = cJSON_CreateObject();

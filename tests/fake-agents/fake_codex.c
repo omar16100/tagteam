@@ -97,9 +97,14 @@ static void turn(const char *mode) {
         cJSON_AddStringToObject(ch, "diff", "+made by codex\n");
         cJSON_AddItemToArray(cJSON_AddArrayToObject(item, "changes"), ch);
         emit(m);
-        emit_raw("{\"id\":0,\"method\":\"item/fileChange/requestApproval\",\"params\":{"
-                 "\"itemId\":\"change-1\",\"threadId\":\"fake-thread\",\"turnId\":\"turn-1\","
-                 "\"startedAtMs\":0,\"reason\":null,\"grantRoot\":null}}");
+        cJSON *req = cJSON_Parse("{\"id\":0,\"method\":\"item/fileChange/requestApproval\",\"params\":{"
+                                 "\"itemId\":\"change-1\",\"threadId\":\"fake-thread\",\"turnId\":\"turn-1\","
+                                 "\"startedAtMs\":0,\"reason\":null,\"grantRoot\":null}}");
+        const char *grant = getenv("FAKE_CODEX_GRANT_ROOT");
+        if (grant != NULL)
+            cJSON_ReplaceItemInObject(cJSON_GetObjectItemCaseSensitive(req, "params"), "grantRoot",
+                                      cJSON_CreateString(grant));
+        emit(req);
         char line[65536];
         while (read_line(line, sizeof line) != NULL) {
             cJSON *a = cJSON_Parse(line);

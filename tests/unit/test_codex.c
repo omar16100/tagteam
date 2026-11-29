@@ -194,6 +194,21 @@ static seen one(const char *line) {
     return copy;
 }
 
+static void grant_root_goes_into_the_approval(void) {
+    tt_codex c;
+    seen s;
+    start(&c, &s, TT_APPROVE_EDITS);
+    feed(&c, &s, "{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"fileChange\","
+                 "\"id\":\"ch-1\",\"status\":\"inProgress\",\"changes\":[{\"path\":\"/wt/app/a.txt\","
+                 "\"kind\":{\"type\":\"add\"},\"diff\":\"\"}]}}}");
+    feed(&c, &s, "{\"id\":4,\"method\":\"item/fileChange/requestApproval\",\"params\":"
+                 "{\"itemId\":\"ch-1\",\"grantRoot\":\"/\",\"threadId\":\"t\",\"turnId\":\"u\","
+                 "\"startedAtMs\":0,\"reason\":null}}");
+    T_CONTAINS(s.approval_detail, "\"grant_root\":\"/\"");
+    T_CONTAINS(s.approval_detail, "/wt/app/a.txt");
+    done(&c, &s);
+}
+
 static void failed_turns_are_classified(void) {
     seen s = one("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"t\",\"turn\":{\"id\":\"u\","
                  "\"items\":[],\"status\":\"failed\",\"error\":{\"message\":\"You've hit your usage "
@@ -316,6 +331,7 @@ static void model_goes_into_thread_start(void) {
 void suite_codex(void) {
     T_RUN(declined_command_turn);
     T_RUN(accepted_file_change_turn);
+    T_RUN(grant_root_goes_into_the_approval);
     T_RUN(failed_turns_are_classified);
     T_RUN(error_notifications);
     T_RUN(reached_rate_limit_is_a_limit);

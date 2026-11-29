@@ -383,6 +383,23 @@ static void codex_edit_inside_the_worktree_is_allowed(void) {
     clear_fake_env();
 }
 
+static void codex_write_grant_is_denied(void) {
+    clear_fake_env();
+    setenv("FAKE_CODEX_MODE", "file", 1);
+    setenv("FAKE_CODEX_GRANT_ROOT", "/", 1);
+    hrun h = go_ladder("\"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.out, "Declined");
+    T_CONTAINS(h.r.err, "[approval] fileChange: denied (asks for a write grant for the session)");
+    char path[1200];
+    snprintf(path, sizeof path, "%s/codex.txt", h.r.task.worktree);
+    struct stat st;
+    T_CHECK(stat(path, &st) != 0);
+    done(&h.r);
+    unsetenv("FAKE_CODEX_GRANT_ROOT");
+    clear_fake_env();
+}
+
 static void login_error_breaks_the_rung_and_hands_off(void) {
     clear_fake_env();
     setenv("FAKE_CLAUDE_MODE", "auth", 1);
@@ -437,6 +454,7 @@ void suite_engine(void) {
     T_RUN(waits_for_the_earliest_reset_then_continues);
     T_RUN(model_limit_resumes_the_same_agent);
     T_RUN(codex_edit_inside_the_worktree_is_allowed);
+    T_RUN(codex_write_grant_is_denied);
     T_RUN(login_error_breaks_the_rung_and_hands_off);
     T_RUN(temporary_errors_retry_then_break_the_rung);
 }
