@@ -31,6 +31,7 @@ typedef struct tt_run_opts {
     FILE *out;             /* the reply */
     FILE *err;             /* progress, tool calls and errors */
     tt_task *task_out;     /* optional: gets the task record */
+    bool no_wait;          /* when all rungs are blocked: exit 3, do not wait */
 } tt_run_opts;
 
 /* Returns one of the TT_EXIT_ codes. */

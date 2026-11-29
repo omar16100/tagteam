@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 typedef struct run {
     int code;
@@ -58,8 +59,9 @@ static run go(const char *mode, const char *prompt, tt_approve approve, int data
     size_t n_out = 0, n_err = 0;
     FILE *out = open_memstream(&r.out, &n_out);
     FILE *err = open_memstream(&r.err, &n_err);
-    tt_run_opts o = {&cfg, r.repo, NULL, NULL, prompt, data_class, approve, r.state,
-                     20000, out, err, &r.task};
+    tt_run_opts o = {.cfg = &cfg, .dir = r.repo, .prompt = prompt, .data_class = data_class,
+                     .approve = approve, .state_dir = r.state, .timeout_ms = 20000, .out = out,
+                     .err = err, .task_out = &r.task, .no_wait = true};
     r.code = tt_run_print(&o);
     fclose(out);
     fclose(err);
@@ -209,6 +211,203 @@ static void work_task_needs_a_work_agent(void) {
     done(&r);
 }
 
+/* --- handoff tests: fake Claude (fc, pool pa) and fake Codex (fx, pool pb) --- */
+
+typedef struct hrun {
+    run r;
+    char claude_log[1100], codex_log[1100];
+    long seconds;
+} hrun;
+
+static hrun go_ladder(const char *ladder, bool no_wait) {
+    hrun h;
+    memset(&h, 0, sizeof h);
+    const char *fc = getenv("TT_FAKE_CLAUDE"), *fx = getenv("TT_FAKE_CODEX");
+    if (fc == NULL || fx == NULL) {
+        T_FAIL("TT_FAKE_CLAUDE or TT_FAKE_CODEX is not set");
+        return h;
+    }
+    tt_str src, err;
+    tt_str_init(&src);
+    tt_str_init(&err);
+    tt_str_appendf(&src,
+                   "[task]\nladder = \"main\"\ndata_class = \"C\"\n"
+                   "[cooldown]\ntransient = \"1s\"\nunknown = \"60m\"\n"
+                   "[agents.fc]\nadapter = \"claude\"\nbin = \"%s\"\npool = \"pa\"\nvendor = \"va\"\n"
+                   "data_class = \"C\"\n"
+                   "[agents.fx]\nadapter = \"codex\"\nbin = \"%s\"\npool = \"pb\"\nvendor = \"vb\"\n"
+                   "data_class = \"C\"\n"
+                   "[ladders]\nmain = [%s]\n",
+                   fc, fx, ladder);
+    tt_config cfg;
+    T_EQ_INT(tt_config_parse(&cfg, tt_str_cstr(&src), src.len, "test", "/home/user", &err), TT_OK);
+    T_EQ_INT(th_repo(h.r.repo, sizeof h.r.repo), 0);
+    T_EQ_INT(th_tmpdir(h.r.state, sizeof h.r.state), 0);
+    snprintf(h.claude_log, sizeof h.claude_log, "%s/claude.log", h.r.state);
+    snprintf(h.codex_log, sizeof h.codex_log, "%s/codex.log", h.r.state);
+    setenv("FAKE_CLAUDE_LOG", h.claude_log, 1);
+    setenv("FAKE_CODEX_LOG", h.codex_log, 1);
+    size_t n_out = 0, n_err = 0;
+    FILE *out = open_memstream(&h.r.out, &n_out);
+    FILE *errf = open_memstream(&h.r.err, &n_err);
+    tt_run_opts o = {.cfg = &cfg, .dir = h.r.repo, .prompt = "Do the task", .data_class = -1,
+                     .approve = TT_APPROVE_EDITS, .state_dir = h.r.state, .timeout_ms = 20000,
+                     .out = out, .err = errf, .task_out = &h.r.task, .no_wait = no_wait};
+    time_t t0 = time(NULL);
+    h.r.code = tt_run_print(&o);
+    h.seconds = (long)(time(NULL) - t0);
+    fclose(out);
+    fclose(errf);
+    tt_config_free(&cfg);
+    tt_str_free(&src);
+    tt_str_free(&err);
+    return h;
+}
+
+static void clear_fake_env(void) {
+    const char *names[] = {"FAKE_CLAUDE_MODE", "FAKE_CLAUDE_LOG", "FAKE_CLAUDE_LIMIT_ONCE",
+                           "FAKE_CLAUDE_LIMIT_MODEL", "FAKE_CLAUDE_LIMIT_TEXT",
+                           "FAKE_CLAUDE_RESET_IN", "FAKE_CODEX_MODE", "FAKE_CODEX_LOG",
+                           "FAKE_CODEX_RESET_IN", "FAKE_CLAUDE_TOOL", "FAKE_CLAUDE_PATH"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        unsetenv(names[i]);
+}
+
+static int count_lines_with(const char *path, const char *needle) {
+    tt_str s;
+    tt_str_init(&s);
+    th_read(path, &s);
+    int n = 0;
+    for (const char *p = tt_str_cstr(&s); (p = strstr(p, needle)) != NULL; p++)
+        n++;
+    tt_str_free(&s);
+    return n;
+}
+
+static void limit_hands_off_from_claude_to_codex(void) {
+    clear_fake_env();
+    setenv("FAKE_CLAUDE_MODE", "limit", 1);
+    hrun h = go_ladder("\"fc:opus\", \"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.out, "Hi from codex");
+    T_CONTAINS(h.r.err, "[handoff] fc:opus -> fx:default");
+    T_EQ_STR(h.r.task.state, "done");
+    char path[1200];
+    snprintf(path, sizeof path, "%s/.tagteam/handoff/01.md", h.r.task.worktree);
+    tt_str s;
+    tt_str_init(&s);
+    T_EQ_INT(th_read(path, &s), 0);
+    T_CONTAINS(tt_str_cstr(&s), "from: fc:opus");
+    T_CONTAINS(tt_str_cstr(&s), "to: fx:default");
+    tt_str_clear(&s);
+    T_EQ_INT(th_read(h.codex_log, &s), 0);
+    T_CONTAINS(tt_str_cstr(&s), "Read .tagteam/handoff/01.md first.");
+    tt_str_clear(&s);
+    snprintf(path, sizeof path, "%s/pools.json", h.r.state);
+    T_EQ_INT(th_read(path, &s), 0);
+    T_CONTAINS(tt_str_cstr(&s), "\"pool\":\t\"pa\"");
+    tt_str_free(&s);
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void all_blocked_with_no_wait_exits_3(void) {
+    clear_fake_env();
+    setenv("FAKE_CLAUDE_MODE", "limit", 1);
+    setenv("FAKE_CODEX_MODE", "limit", 1);
+    hrun h = go_ladder("\"fc:opus\", \"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_LIMIT);
+    T_CONTAINS(h.r.err, "[wait] all rungs are blocked until");
+    T_EQ_STR(h.r.task.state, "limit");
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void waits_for_the_earliest_reset_then_continues(void) {
+    clear_fake_env();
+    char marker[1100], dir[1024];
+    T_EQ_INT(th_tmpdir(dir, sizeof dir), 0);
+    snprintf(marker, sizeof marker, "%s/limited-once", dir);
+    setenv("FAKE_CLAUDE_MODE", "limit", 1);
+    setenv("FAKE_CLAUDE_LIMIT_ONCE", marker, 1);
+    setenv("FAKE_CLAUDE_RESET_IN", "2", 1);
+    setenv("FAKE_CODEX_MODE", "limit", 1);
+    setenv("FAKE_CODEX_RESET_IN", "600", 1);
+    hrun h = go_ladder("\"fc:opus\", \"fx:default\"", false);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.err, "[wait] all rungs are blocked until");
+    T_CONTAINS(h.r.out, "Hello");
+    T_CHECK(h.seconds >= 1);
+    T_EQ_INT(count_lines_with(h.claude_log, "argv:"), 2);
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void model_limit_resumes_the_same_agent(void) {
+    clear_fake_env();
+    setenv("FAKE_CLAUDE_MODE", "limit", 1);
+    setenv("FAKE_CLAUDE_LIMIT_MODEL", "fable", 1);
+    setenv("FAKE_CLAUDE_LIMIT_TEXT", "You've hit your Fable limit \xc2\xb7 resets 3am (UTC)", 1);
+    hrun h = go_ladder("\"fc:fable\", \"fc:opus\", \"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.out, "Hello");
+    T_CONTAINS(h.r.err, "[handoff] fc:fable -> fc:opus");
+    tt_str s;
+    tt_str_init(&s);
+    T_EQ_INT(th_read(h.claude_log, &s), 0);
+    /* The second run resumes the session of the first run with Opus. */
+    const char *second = strstr(strstr(tt_str_cstr(&s), "argv:") + 1, "argv:");
+    T_CHECK(second != NULL);
+    if (second != NULL) {
+        T_CONTAINS(second, "--resume ");
+        T_CONTAINS(second, "--model opus");
+    }
+    T_EQ_INT(count_lines_with(h.codex_log, "argv:"), 0);
+    tt_str_free(&s);
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void codex_edit_inside_the_worktree_is_allowed(void) {
+    clear_fake_env();
+    setenv("FAKE_CODEX_MODE", "file", 1);
+    hrun h = go_ladder("\"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.out, "Wrote codex.txt");
+    T_CONTAINS(h.r.err, "[approval] fileChange: allowed");
+    char path[1200];
+    snprintf(path, sizeof path, "%s/codex.txt", h.r.task.worktree);
+    struct stat st;
+    T_EQ_INT(stat(path, &st), 0);
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void login_error_breaks_the_rung_and_hands_off(void) {
+    clear_fake_env();
+    setenv("FAKE_CLAUDE_MODE", "auth", 1);
+    hrun h = go_ladder("\"fc:opus\", \"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.err, "[auth]");
+    T_CONTAINS(h.r.err, "[handoff] fc:opus -> fx:default");
+    T_CONTAINS(h.r.out, "Hi from codex");
+    done(&h.r);
+    clear_fake_env();
+}
+
+static void temporary_errors_retry_then_break_the_rung(void) {
+    clear_fake_env();
+    setenv("FAKE_CLAUDE_MODE", "transient", 1);
+    hrun h = go_ladder("\"fc:opus\", \"fx:default\"", true);
+    T_EQ_INT(h.r.code, TT_EXIT_OK);
+    T_CONTAINS(h.r.err, "[retry] fc:opus");
+    T_CONTAINS(h.r.err, "[handoff] fc:opus -> fx:default");
+    T_EQ_INT(count_lines_with(h.claude_log, "argv:"), 3);
+    T_CONTAINS(h.r.out, "Hi from codex");
+    done(&h.r);
+    clear_fake_env();
+}
+
 static void approve_names(void) {
     tt_approve a;
     T_EQ_INT(tt_parse_approve("none", &a), TT_OK);
@@ -233,4 +432,11 @@ void suite_engine(void) {
     T_RUN(directory_outside_git_is_an_error);
     T_RUN(work_task_needs_a_work_agent);
     T_RUN(approve_names);
+    T_RUN(limit_hands_off_from_claude_to_codex);
+    T_RUN(all_blocked_with_no_wait_exits_3);
+    T_RUN(waits_for_the_earliest_reset_then_continues);
+    T_RUN(model_limit_resumes_the_same_agent);
+    T_RUN(codex_edit_inside_the_worktree_is_allowed);
+    T_RUN(login_error_breaks_the_rung_and_hands_off);
+    T_RUN(temporary_errors_retry_then_break_the_rung);
 }

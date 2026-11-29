@@ -47,6 +47,7 @@ UNIT_BIN  = $(BUILD)/unit-tests
 # Fake agents for the tests. They speak the agent protocols, so the tests
 # never call a real model.
 FAKE_CLAUDE = $(BUILD)/fake-claude
+FAKE_CODEX  = $(BUILD)/fake-codex
 
 .PHONY: all tools test unit debug asan clean size
 
@@ -66,6 +67,9 @@ $(UNIT_BIN): $(OBJ_TESTS) $(OBJ_TOOLS) $(OBJ_LIB) $(OBJ_VENDOR)
 $(FAKE_CLAUDE): $(BUILD)/obj/tests/fake-agents/fake_claude.o $(BUILD)/obj/vendor/cjson/cJSON.o
 	$(CC) $(LDFLAGS) -o $@ $^
 
+$(FAKE_CODEX): $(BUILD)/obj/tests/fake-agents/fake_codex.o $(BUILD)/obj/vendor/cjson/cJSON.o
+	$(CC) $(LDFLAGS) -o $@ $^
+
 $(BUILD)/obj/tools/%.o: tools/%.c $(wildcard include/tagteam/*.h) $(wildcard tools/ttfix/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS_SRC) -c -o $@ $<
@@ -82,8 +86,8 @@ $(BUILD)/obj/tests/%.o: tests/%.c $(wildcard include/tagteam/*.h) tests/unit/t.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS_SRC) -Itests/unit -c -o $@ $<
 
-unit: $(UNIT_BIN) $(FAKE_CLAUDE)
-	cd tests && TT_FAKE_CLAUDE=$(abspath $(FAKE_CLAUDE)) ../$(UNIT_BIN)
+unit: $(UNIT_BIN) $(FAKE_CLAUDE) $(FAKE_CODEX)
+	cd tests && TT_FAKE_CLAUDE=$(abspath $(FAKE_CLAUDE)) TT_FAKE_CODEX=$(abspath $(FAKE_CODEX)) ../$(UNIT_BIN)
 
 test: unit
 

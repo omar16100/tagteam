@@ -164,12 +164,33 @@ static void turn_tool(void) {
     }
 }
 
+/* In limit mode: send the limit only for FAKE_CLAUDE_LIMIT_MODEL (if set),
+ * and only one time if FAKE_CLAUDE_LIMIT_ONCE names a marker file. */
+static int limit_now(void) {
+    const char *only = getenv("FAKE_CLAUDE_LIMIT_MODEL");
+    if (only != NULL && strcmp(only, model) != 0)
+        return 0;
+    const char *once = getenv("FAKE_CLAUDE_LIMIT_ONCE");
+    if (once != NULL) {
+        if (access(once, F_OK) == 0)
+            return 0;
+        FILE *f = fopen(once, "w");
+        if (f != NULL)
+            fclose(f);
+    }
+    return 1;
+}
+
 static void turn(const char *mode) {
     if (strcmp(mode, "tool") == 0) {
         turn_tool();
-    } else if (strcmp(mode, "limit") == 0) {
+    } else if (strcmp(mode, "limit") == 0 && limit_now()) {
         emit_init();
-        const char *text = "You've hit your session limit \xc2\xb7 resets 3am (UTC)";
+        const char *text = getenv("FAKE_CLAUDE_LIMIT_TEXT");
+        if (text == NULL)
+            text = "You've hit your session limit \xc2\xb7 resets 3am (UTC)";
+        const char *in = getenv("FAKE_CLAUDE_RESET_IN");
+        long reset_in = in != NULL ? atol(in) : 3600;
         cJSON *m = cJSON_CreateObject();
         cJSON_AddStringToObject(m, "type", "assistant");
         cJSON_AddStringToObject(m, "error", "rate_limit");
@@ -180,7 +201,7 @@ static void turn(const char *mode) {
         cJSON_AddItemToArray(content, b);
         cJSON *q = cJSON_AddObjectToObject(m, "quotaLimits");
         cJSON_AddStringToObject(q, "rateLimitType", "five_hour");
-        cJSON_AddNumberToObject(q, "resetsAt", (double)(time(NULL) + 3600));
+        cJSON_AddNumberToObject(q, "resetsAt", (double)(time(NULL) + reset_in));
         emit(m);
         emit_result(text, 1, 429);
     } else if (strcmp(mode, "transient") == 0) {
