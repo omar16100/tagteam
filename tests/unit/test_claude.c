@@ -284,7 +284,7 @@ static void command_line_for_a_new_session(void) {
     tt_kv env[] = {{"CLAUDE_CONFIG_DIR", "/p/.claude-work"}};
     tt_agent_cfg a = {"claude-work", TT_ADAPTER_CLAUDE, "/bin/claude", env, 1, args, 2,
                       "anthropic-work", "anthropic", TT_CLASS_W};
-    tt_claude_launch l = {&a, "opus", "S-1", NULL, "oauth-01"};
+    tt_launch l = {&a, "opus", "S-1", NULL, "oauth-01", "/wt", TT_APPROVE_EDITS};
     tt_arena arena = {0};
     const char **argv = NULL, **envp = NULL;
     setenv("CLAUDE_CONFIG_DIR", "/old", 1);
@@ -310,7 +310,7 @@ static void command_line_for_resume_and_own_settings(void) {
     const char *args[] = {"--settings", "/p/zai-settings.json"};
     tt_agent_cfg a = {"claude-zai", TT_ADAPTER_CLAUDE, "claude", NULL, 0, args, 2, "zai", "zai",
                       TT_CLASS_C};
-    tt_claude_launch l = {&a, "default", NULL, "R-9", "x-02"};
+    tt_launch l = {&a, "default", NULL, "R-9", "x-02", "/wt", TT_APPROVE_EDITS};
     tt_arena arena = {0};
     const char **argv = NULL, **envp = NULL;
     T_EQ_INT(tt_claude_command(&l, &arena, &argv, &envp), TT_OK);

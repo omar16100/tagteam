@@ -355,8 +355,6 @@ int tt_claude_encode_deny(tt_str *o, const char *request_id, const char *message
     return emit(o, m);
 }
 
-extern char **environ;
-
 static const char *const STREAM_FLAGS[] = {
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--include-partial-messages", "--permission-prompt-tool", "stdio",
@@ -372,28 +370,7 @@ static bool has_arg(const tt_agent_cfg *a, const char *flag) {
     return false;
 }
 
-static const char *env_entry(tt_arena *arena, const char *key, const char *value) {
-    size_t kl = strlen(key), vl = strlen(value);
-    char *e = tt_arena_alloc(arena, kl + vl + 2);
-    if (e == NULL)
-        return NULL;
-    memcpy(e, key, kl);
-    e[kl] = '=';
-    memcpy(e + kl + 1, value, vl + 1);
-    return e;
-}
-
-/* True if the environ entry e sets one of the names in the agent env. */
-static bool overridden(const char *e, const tt_agent_cfg *a) {
-    for (size_t i = 0; i < a->n_env; i++) {
-        size_t n = strlen(a->env[i].key);
-        if (strncmp(e, a->env[i].key, n) == 0 && e[n] == '=')
-            return true;
-    }
-    return strncmp(e, "TAGTEAM_RUN_ID=", 15) == 0;
-}
-
-int tt_claude_command(const tt_claude_launch *l, tt_arena *arena, const char ***argv_out,
+int tt_claude_command(const tt_launch *l, tt_arena *arena, const char ***argv_out,
                       const char ***envp_out) {
     const tt_agent_cfg *a = l->agent;
     size_t cap = 1 + a->n_args + sizeof STREAM_FLAGS / sizeof STREAM_FLAGS[0] + 8;
@@ -423,24 +400,6 @@ int tt_claude_command(const tt_claude_launch *l, tt_arena *arena, const char ***
         argv[n++] = TAGTEAM_SETTINGS;
     }
     argv[n] = NULL;
-
-    size_t count = 0;
-    while (environ[count] != NULL)
-        count++;
-    const char **envp = tt_arena_calloc(arena, count + a->n_env + 2, sizeof *envp);
-    if (envp == NULL)
-        return TT_ENOMEM;
-    size_t m = 0;
-    for (size_t i = 0; i < count; i++)
-        if (!overridden(environ[i], a))
-            envp[m++] = environ[i];
-    for (size_t i = 0; i < a->n_env; i++)
-        if ((envp[m] = env_entry(arena, a->env[i].key, a->env[i].value)) != NULL)
-            m++;
-    if (l->run_id != NULL && (envp[m] = env_entry(arena, "TAGTEAM_RUN_ID", l->run_id)) != NULL)
-        m++;
-    envp[m] = NULL;
     *argv_out = argv;
-    *envp_out = envp;
-    return TT_OK;
+    return tt_agent_env(l, arena, envp_out);
 }

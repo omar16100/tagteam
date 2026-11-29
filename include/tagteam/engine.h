@@ -5,6 +5,7 @@
 #ifndef TAGTEAM_ENGINE_H
 #define TAGTEAM_ENGINE_H
 
+#include "tagteam/agent.h"
 #include "tagteam/config.h"
 #include "tagteam/task.h"
 
@@ -16,14 +17,6 @@
 #define TT_EXIT_USAGE 2
 #define TT_EXIT_LIMIT 3
 #define TT_EXIT_AUTH 4
-
-/* Which tool calls tagteam allows without a person. */
-typedef enum tt_approve {
-    TT_APPROVE_NONE,  /* deny each request */
-    TT_APPROVE_EDITS, /* allow file edits (Write, Edit, MultiEdit, NotebookEdit)
-                         inside the task worktree only, not in .git */
-    TT_APPROVE_ALL    /* allow each request, also shell commands */
-} tt_approve;
 
 typedef struct tt_run_opts {
     const tt_config *cfg;

@@ -383,7 +383,7 @@ static int run_turn(session *s, const tt_rung *rung) {
 
     tt_arena arena = {0};
     const char **argv = NULL, **envp = NULL;
-    tt_claude_launch l = {rung->agent, rung->model, session_id, NULL, run_id};
+    tt_launch l = {rung->agent, rung->model, session_id, NULL, run_id, s->t->worktree, o->approve};
     int rc = tt_claude_command(&l, &arena, &argv, &envp);
     tt_spawn_opts so = {argv, envp, s->t->worktree, true};
     if (rc == TT_OK)

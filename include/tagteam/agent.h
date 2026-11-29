@@ -6,8 +6,28 @@
 #ifndef TAGTEAM_AGENT_H
 #define TAGTEAM_AGENT_H
 
+#include "tagteam/config.h"
+
 #include <stdbool.h>
 #include <stdint.h>
+
+/* Which tool calls tagteam allows without a person. */
+typedef enum tt_approve {
+    TT_APPROVE_NONE,  /* deny each request */
+    TT_APPROVE_EDITS, /* allow file edits inside the task worktree only, not in .git */
+    TT_APPROVE_ALL    /* allow each request, also shell commands */
+} tt_approve;
+
+/* What an adapter needs to start one run. */
+typedef struct tt_launch {
+    const tt_agent_cfg *agent;
+    const char *model;      /* "default": the default model of the agent */
+    const char *session_id; /* a new session with this ID, or NULL */
+    const char *resume_id;  /* resume this session instead, or NULL */
+    const char *run_id;     /* the value of TAGTEAM_RUN_ID */
+    const char *cwd;        /* the task worktree */
+    tt_approve approve;
+} tt_launch;
 
 typedef enum tt_event_kind {
     TT_EV_READY,      /* the agent answered the start request */
@@ -39,5 +59,9 @@ typedef struct tt_event {
 } tt_event;
 
 const char *tt_event_name(tt_event_kind kind);
+
+/* The environment for an agent run: the current one with the agent env on
+ * top, and TAGTEAM_RUN_ID (NULL-terminated, in arena). */
+int tt_agent_env(const tt_launch *l, tt_arena *arena, const char ***envp);
 
 #endif
