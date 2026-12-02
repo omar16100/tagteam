@@ -24,6 +24,33 @@ At a usage limit, tagteam:
 
 When all rungs are blocked, tagteam waits until the earliest reset. With `--no-wait`, it exits with code 3.
 
+## Options and exit codes
+
+```text
+tagteam -p [options] <prompt>
+```
+
+| Option | Meaning |
+|---|---|
+| `-p`, `--print` | No UI. Print the reply and exit. The prompt can also come on standard input. |
+| `-C`, `--cd <dir>` | A directory in the repository. The default is `.`. |
+| `-n`, `--name <task>` | The task name. The default comes from the prompt. |
+| `-l`, `--ladder <name>` | The ladder. The default is `task.ladder`. |
+| `--class W\|C` | The data class of the task. The default is `task.data_class`. |
+| `--approve none\|edits\|all` | The tool calls to allow. The default is `edits`. See [the security model](docs/security.md). |
+| `--config <file>` | The config file. |
+| `--no-wait` | When all rungs are blocked, exit with code 3. Do not wait. |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The task is done. |
+| 1 | Error. |
+| 2 | Usage error. |
+| 3 | A usage limit blocks all rungs, and `--no-wait` is set. |
+| 4 | Login error. |
+
+## Configuration
+
 Without a config file, tagteam uses your normal `claude` command. To set profiles and ladders, write `~/.config/tagteam/config.toml`:
 
 ```toml
@@ -49,6 +76,8 @@ data_class = "C"
 [ladders]
 main = ["claude-personal:opus", "claude-personal:sonnet", "codex:default"]
 ```
+
+See [the configuration reference](docs/configuration.md) for all keys.
 
 ## How it works (planned)
 
@@ -83,7 +112,7 @@ Read the terms of each subscription before you use automation with it.
 
 ## Build
 
-Requirements: a C11 compiler, make, tmux 3.2 or later, git. Tested on macOS with Apple clang.
+Requirements: a C11 compiler, make, git, and the agent programs that you want to use (`claude`, `codex`). tmux is not needed. Tested on macOS with Apple clang. A Linux build is not tested yet.
 
 ```sh
 make            # build/release/tagteam
@@ -93,6 +122,9 @@ make asan       # unit tests with AddressSanitizer and UBSan
 
 ## Documents
 
+- [Architecture](docs/architecture.md)
+- [Configuration reference](docs/configuration.md)
+- [Security model](docs/security.md)
 - [Original spec (first name: baton)](docs/spec-v0.md)
 - [Spec review](docs/review.md)
 - [S0 spike results](docs/spikes.md)
